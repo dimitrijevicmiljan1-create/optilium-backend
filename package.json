@@ -1,0 +1,28 @@
+{
+  "name": "optilium-backend",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "api"
+  ],
+  "scripts": {
+    "api:dev": "npm run start:dev -w api",
+    "api:build": "npm run build -w api",
+    "api:start": "npm run start:prod -w api",
+    "api:lint": "npm run lint -w api",
+    "api:lint:check": "npm run lint:check -w api",
+    "api:test": "npm run test -w api",
+    "api:test:e2e": "cross-env E2E=1 npm run test:e2e -w api",
+    "api:prisma:generate": "npm run prisma:generate -w api",
+    "api:prisma:migrate": "npm run prisma:migrate -w api",
+    "api:prisma:seed": "npm run prisma:seed -w api"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "cross-env": "^7.0.3",
+    "typescript": "^5.7.3"
+  },
+  "dependencies": {
+    "postgres": "^3.4.9"
+  }
+}

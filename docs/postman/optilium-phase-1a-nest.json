@@ -1,0 +1,78 @@
+{
+  "info": {
+    "_postman_id": "optilium-phase-1a-nest",
+    "name": "Optilium Phase 1A (Nest API)",
+    "description": "Minimal requests for Phase 1A. Set variables: baseUrl, token (Bearer from login), internalKey.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000" },
+    { "key": "token", "value": "" },
+    { "key": "internalKey", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Auth / Login",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"admin@demo.local\",\n  \"password\": \"ChangeMe123!\"\n}"
+        },
+        "url": "{{baseUrl}}/auth/login"
+      }
+    },
+    {
+      "name": "Users / Me",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" }
+        ],
+        "url": "{{baseUrl}}/users/me"
+      }
+    },
+    {
+      "name": "Companies / Me",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" }
+        ],
+        "url": "{{baseUrl}}/companies/me"
+      }
+    },
+    {
+      "name": "Health / Liveness",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/health"
+      }
+    },
+    {
+      "name": "Health / Ready",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/ready"
+      }
+    },
+    {
+      "name": "Internal / Ingestion event",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "X-Internal-Key", "value": "{{internalKey}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"companySlug\": \"demo\",\n  \"sourceSystem\": \"postman\",\n  \"sourceEventId\": \"pm-1\",\n  \"eventType\": \"UPSERT\",\n  \"entityType\": \"LOAD\",\n  \"occurredAt\": \"2026-04-05T12:00:00.000Z\",\n  \"dedupKey\": \"demo|postman-dedup-1\",\n  \"payload\": {\n    \"externalRef\": \"PM-1\",\n    \"status\": \"NEW\",\n    \"origin\": \"A\",\n    \"destination\": \"B\"\n  }\n}"
+        },
+        "url": "{{baseUrl}}/internal/ingestion/events"
+      }
+    }
+  ]
+}

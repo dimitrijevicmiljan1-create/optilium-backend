@@ -1,0 +1,562 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  COMPANY_ADMIN
+  DISPATCHER
+}
+
+enum CompanyStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum IngestionProcessingStatus {
+  RECEIVED
+  PROCESSED
+  FAILED
+}
+
+enum EldDutyStatus {
+  DRIVING
+  ON_DUTY
+  OFF_DUTY
+  SLEEPER
+  BREAK
+}
+
+enum FakeEldRuntimeStatus {
+  BOOTSTRAPPED
+  RUNNING
+  PAUSED
+  COMPLETED
+  FAILED
+}
+
+enum FakeEldRuntimePhase {
+  IDLE
+  TO_PICKUP
+  AT_PICKUP
+  TO_DELIVERY
+  AT_DELIVERY
+  BREAK
+  OFF_DUTY
+  SLEEPER
+}
+
+enum TelemetryAlertCode {
+  DRIVING_LIMIT
+  SHIFT_LIMIT
+  BREAK_NEEDED
+}
+
+enum MarketStatus {
+  OPEN
+  EXPIRED
+  REMOVED
+}
+
+enum RecommendationMode {
+  SMART
+  HOT
+}
+
+enum EffectiveLocationType {
+  CURRENT
+  PROJECTED
+}
+
+enum ContactStatus {
+  NOT_CONTACTED
+  CONTACT_PENDING
+  CONTACTED
+  FOLLOW_UP_REQUIRED
+}
+
+enum BrokerReplyStatus {
+  NONE
+  REPLIED
+  WAITING_ON_RATE
+  WAITING_ON_CONFIRMATION
+}
+
+enum BookingStatus {
+  NONE
+  BOOK_REQUESTED
+  NEGOTIATING
+  BOOKED
+  LOST
+  CANCELLED
+}
+
+enum BoardCaseStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum CaseSource {
+  BOOK_FROM_RECOMMENDATION
+  BOOK_AND_CONTACT_FROM_RECOMMENDATION
+  MANUAL_BOARD
+}
+
+enum PriorityBucket {
+  CRITICAL
+  HIGH
+  MEDIUM
+  LOW
+}
+
+model Company {
+  id        String        @id @default(uuid()) @db.Uuid
+  name      String
+  slug      String        @unique
+  status    CompanyStatus @default(ACTIVE)
+  createdAt DateTime      @default(now()) @map("created_at")
+  updatedAt DateTime      @updatedAt @map("updated_at")
+
+  users                        User[]
+  drivers                      Driver[]
+  trucks                       Truck[]
+  loads                        Load[]
+  trips                        Trip[]
+  conversations                Conversation[]
+  messages                     Message[]
+  documents                    Document[]
+  driverLocations              DriverLocation[]
+  eldSnapshots                 EldSnapshot[]
+  ingestionEvents              IngestionEvent[]
+  fakeEldRuntimeStates         FakeEldRuntimeState[]
+  driverLoadRecommendations    DriverLoadRecommendation[]
+  loadNegotiationCases         LoadNegotiationCase[]
+
+  @@map("companies")
+}
+
+model User {
+  id           String     @id @default(uuid()) @db.Uuid
+  companyId    String?    @map("company_id") @db.Uuid
+  company      Company?   @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  fullName     String     @map("full_name")
+  email        String     @unique
+  passwordHash String     @map("password_hash")
+  role         UserRole
+  status       UserStatus @default(ACTIVE)
+  createdAt    DateTime   @default(now()) @map("created_at")
+  updatedAt    DateTime   @updatedAt @map("updated_at")
+
+  sentMessages             Message[]             @relation("MessageSender")
+  loadNegotiationCases     LoadNegotiationCase[]
+
+  @@map("users")
+}
+
+model Driver {
+  id                  String          @id @default(uuid()) @db.Uuid
+  companyId           String          @map("company_id") @db.Uuid
+  company             Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  fullName            String?         @map("full_name")
+  phone               String?
+  email               String?         @unique
+  externalRef         String?         @map("external_ref")
+  currentDutyStatus   EldDutyStatus?  @map("current_duty_status")
+  lastTelemetryAt     DateTime?       @map("last_telemetry_at")
+  status              String?
+  createdAt           DateTime        @default(now()) @map("created_at")
+  updatedAt           DateTime        @updatedAt @map("updated_at")
+
+  trips                        Trip[]
+  driverLocations              DriverLocation[]
+  eldSnapshots                 EldSnapshot[]
+  fakeEldRuntimeState          FakeEldRuntimeState?
+  driverLoadRecommendations    DriverLoadRecommendation[]
+  loadNegotiationCases         LoadNegotiationCase[]
+
+  @@index([companyId, externalRef])
+  @@map("drivers")
+}
+
+model Truck {
+  id            String   @id @default(uuid()) @db.Uuid
+  companyId     String   @map("company_id") @db.Uuid
+  company       Company  @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  unitNumber    String?  @map("unit_number")
+  equipmentType String?  @map("equipment_type")
+  status        String?
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  trips Trip[]
+
+  @@map("trucks")
+}
+
+model Broker {
+  id                 String   @id @default(uuid()) @db.Uuid
+  companyId          String?  @map("company_id") @db.Uuid
+  name               String
+  mcNumber           String?  @map("mc_number")
+  email              String
+  phone              String
+  rating             Decimal? @db.Decimal(3, 2)
+  avgResponseMinutes Int?     @map("avg_response_minutes")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  loads Load[]
+
+  @@map("brokers")
+}
+
+model Load {
+  id                String       @id @default(uuid()) @db.Uuid
+  companyId         String       @map("company_id") @db.Uuid
+  company           Company      @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  externalRef       String?      @map("external_ref")
+  dedupKey          String?      @map("dedup_key")
+  fingerprint       String?
+  status            String?
+  sourceSystem      String?      @map("source_system")
+  sourceListingId   String?      @map("source_listing_id")
+  brokerId          String?      @map("broker_id") @db.Uuid
+  broker            Broker?      @relation(fields: [brokerId], references: [id])
+  marketStatus      MarketStatus? @map("market_status")
+  origin            String?
+  destination       String?
+  originLat         Decimal?     @map("origin_lat") @db.Decimal(10, 7)
+  originLng         Decimal?     @map("origin_lng") @db.Decimal(10, 7)
+  destinationLat    Decimal?     @map("destination_lat") @db.Decimal(10, 7)
+  destinationLng    Decimal?     @map("destination_lng") @db.Decimal(10, 7)
+  equipmentType     String?      @map("equipment_type")
+  weightLb          Int?         @map("weight_lb")
+  distanceMiles     Int?         @map("distance_miles")
+  rateUsd           Decimal?     @map("rate_usd") @db.Decimal(10, 2)
+  ratePerMileUsd    Decimal?     @map("rate_per_mile_usd") @db.Decimal(6, 4)
+  pickupAt          DateTime?    @map("pickup_at")
+  pickupWindowStart DateTime?    @map("pickup_window_start")
+  pickupWindowEnd   DateTime?    @map("pickup_window_end")
+  deliveryAt        DateTime?    @map("delivery_at")
+  expiresAt         DateTime?    @map("expires_at")
+  payload           Json?
+  createdAt         DateTime     @default(now()) @map("created_at")
+  updatedAt         DateTime     @updatedAt @map("updated_at")
+
+  trips                        Trip[]
+  documents                    Document[]
+  driverLoadRecommendations    DriverLoadRecommendation[]
+  loadNegotiationCases         LoadNegotiationCase[]
+
+  @@index([companyId, dedupKey])
+  @@index([companyId, fingerprint])
+  @@index([companyId, sourceListingId])
+  @@map("loads")
+}
+
+model Trip {
+  id             String               @id @default(uuid()) @db.Uuid
+  companyId      String               @map("company_id") @db.Uuid
+  company        Company              @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  driverId       String?              @map("driver_id") @db.Uuid
+  driver         Driver?              @relation(fields: [driverId], references: [id])
+  truckId        String?              @map("truck_id") @db.Uuid
+  truck          Truck?               @relation(fields: [truckId], references: [id])
+  loadId         String?              @map("load_id") @db.Uuid
+  load           Load?                @relation(fields: [loadId], references: [id])
+  externalRef    String?              @map("external_ref")
+  status         String?
+  etaAt          DateTime?            @map("eta_at")
+  nextStopType   String?              @map("next_stop_type")
+  nextStopLabel  String?              @map("next_stop_label")
+  currentPhase   FakeEldRuntimePhase? @map("current_phase")
+  createdAt      DateTime             @default(now()) @map("created_at")
+  updatedAt      DateTime             @updatedAt @map("updated_at")
+
+  documents            Document[]
+  driverLocations      DriverLocation[]
+  eldSnapshots         EldSnapshot[]
+  fakeEldRuntimeStates FakeEldRuntimeState[]
+
+  @@index([companyId, externalRef])
+  @@map("trips")
+}
+
+model Conversation {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  subject   String?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  messages Message[]
+
+  @@map("conversations")
+}
+
+model Message {
+  id             String       @id @default(uuid()) @db.Uuid
+  companyId      String       @map("company_id") @db.Uuid
+  company        Company      @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  conversationId String       @map("conversation_id") @db.Uuid
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderUserId   String?      @map("sender_user_id") @db.Uuid
+  sender         User?        @relation("MessageSender", fields: [senderUserId], references: [id])
+  body           String
+  createdAt      DateTime     @default(now()) @map("created_at")
+
+  @@map("messages")
+}
+
+model Document {
+  id           String   @id @default(uuid()) @db.Uuid
+  companyId    String   @map("company_id") @db.Uuid
+  company      Company  @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  fileName     String?  @map("file_name")
+  category     String?
+  status       String?
+  sourceModule String?  @map("source_module")
+  storageKey   String?  @map("storage_key")
+  loadId       String?  @map("load_id") @db.Uuid
+  load         Load?    @relation(fields: [loadId], references: [id])
+  tripId       String?  @map("trip_id") @db.Uuid
+  trip         Trip?    @relation(fields: [tripId], references: [id])
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@map("documents")
+}
+
+model DriverLocation {
+  id              String    @id @default(uuid()) @db.Uuid
+  companyId       String    @map("company_id") @db.Uuid
+  company         Company   @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  driverId        String    @map("driver_id") @db.Uuid
+  driver          Driver    @relation(fields: [driverId], references: [id])
+  tripId          String?   @map("trip_id") @db.Uuid
+  trip            Trip?     @relation(fields: [tripId], references: [id])
+  sourceSystem    String    @map("source_system")
+  sourceEventId   String?   @map("source_event_id")
+  lat             Decimal   @db.Decimal(10, 7)
+  lng             Decimal   @db.Decimal(10, 7)
+  city            String?
+  stateCode       String?   @map("state_code")
+  speedMph        Int?      @map("speed_mph")
+  headingDeg      Int?      @map("heading_deg")
+  remainingMiles  Decimal?  @map("remaining_miles") @db.Decimal(12, 4)
+  etaMinutes      Int?      @map("eta_minutes")
+  isCurrent       Boolean   @default(false) @map("is_current")
+  occurredAt      DateTime  @map("occurred_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  @@index([companyId, driverId, occurredAt(sort: Desc)])
+  @@index([sourceEventId])
+  @@map("driver_locations")
+}
+
+model EldSnapshot {
+  id                    String           @id @default(uuid()) @db.Uuid
+  companyId             String           @map("company_id") @db.Uuid
+  company               Company          @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  driverId              String           @map("driver_id") @db.Uuid
+  driver                Driver           @relation(fields: [driverId], references: [id])
+  tripId                String?          @map("trip_id") @db.Uuid
+  trip                  Trip?            @relation(fields: [tripId], references: [id])
+  sourceSystem          String           @map("source_system")
+  sourceEventId         String?          @map("source_event_id")
+  dutyStatus            EldDutyStatus    @map("duty_status")
+  driveMinutesRemaining Int              @map("drive_minutes_remaining")
+  shiftMinutesRemaining Int              @map("shift_minutes_remaining")
+  breakMinutesRemaining Int              @map("break_minutes_remaining")
+  alertCodes            TelemetryAlertCode[] @map("alert_codes")
+  isCurrent             Boolean          @default(false) @map("is_current")
+  occurredAt            DateTime         @map("occurred_at")
+  createdAt             DateTime         @default(now()) @map("created_at")
+
+  @@index([companyId, driverId, occurredAt(sort: Desc)])
+  @@index([sourceEventId])
+  @@map("eld_snapshots")
+}
+
+model FakeEldRuntimeState {
+  id                        String               @id @default(uuid()) @db.Uuid
+  companyId                 String               @map("company_id") @db.Uuid
+  company                   Company              @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  driverId                  String               @unique @map("driver_id") @db.Uuid
+  driver                    Driver               @relation(fields: [driverId], references: [id])
+  tripId                    String?              @map("trip_id") @db.Uuid
+  trip                      Trip?                @relation(fields: [tripId], references: [id])
+  scenarioKey               String               @map("scenario_key")
+  status                    FakeEldRuntimeStatus @default(BOOTSTRAPPED)
+  phase                     FakeEldRuntimePhase  @default(IDLE)
+  legIndex                  Int                  @default(0) @map("leg_index")
+  legStartedAt              DateTime             @default(now()) @map("leg_started_at")
+  currentLat                Decimal              @map("current_lat") @db.Decimal(10, 7)
+  currentLng                Decimal              @map("current_lng") @db.Decimal(10, 7)
+  targetLat                 Decimal?             @map("target_lat") @db.Decimal(10, 7)
+  targetLng                 Decimal?             @map("target_lng") @db.Decimal(10, 7)
+  currentCity               String?              @map("current_city")
+  targetLabel               String?              @map("target_label")
+  speedMph                  Int                  @default(0) @map("speed_mph")
+  remainingMiles            Decimal              @default(0) @map("remaining_miles") @db.Decimal(12, 4)
+  etaAt                     DateTime?            @map("eta_at")
+  lastTickAt                DateTime             @default(now()) @map("last_tick_at")
+  driveMinutesRemaining     Int                  @default(660) @map("drive_minutes_remaining")
+  shiftMinutesRemaining     Int                  @default(840) @map("shift_minutes_remaining")
+  breakMinutesRemaining     Int                  @default(480) @map("break_minutes_remaining")
+  breakAccumulatorMinutes   Int                  @default(0) @map("break_accumulator_minutes")
+  offDutyAccumulatorMinutes Int                  @default(0) @map("off_duty_accumulator_minutes")
+  metadata                  Json?
+  createdAt                 DateTime             @default(now()) @map("created_at")
+  updatedAt                 DateTime             @updatedAt @map("updated_at")
+
+  @@map("fake_eld_runtime_states")
+}
+
+model FakeLoadboardRuntimeState {
+  id                      String    @id @default(uuid()) @db.Uuid
+  companyId               String?   @map("company_id") @db.Uuid
+  runtimeKey              String    @unique @map("runtime_key")
+  isEnabled               Boolean   @default(true) @map("is_enabled")
+  isPaused                Boolean   @default(false) @map("is_paused")
+  lastCycleStartedAt      DateTime? @map("last_cycle_started_at")
+  lastCycleFinishedAt     DateTime? @map("last_cycle_finished_at")
+  lastCycleGeneratedCount Int       @default(0) @map("last_cycle_generated_count")
+  lastCycleInsertedCount  Int       @default(0) @map("last_cycle_inserted_count")
+  lastCycleUpdatedCount   Int       @default(0) @map("last_cycle_updated_count")
+  lastCycleDedupCount     Int       @default(0) @map("last_cycle_dedup_count")
+  lastError               String?   @map("last_error")
+  createdAt               DateTime  @default(now()) @map("created_at")
+  updatedAt               DateTime  @updatedAt @map("updated_at")
+
+  @@map("fake_loadboard_runtime_states")
+}
+
+model DriverLoadRecommendation {
+  id                       String               @id @default(uuid()) @db.Uuid
+  companyId                String               @map("company_id") @db.Uuid
+  company                  Company              @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  driverId                 String               @map("driver_id") @db.Uuid
+  driver                   Driver               @relation(fields: [driverId], references: [id])
+  loadId                   String               @map("load_id") @db.Uuid
+  load                     Load                 @relation(fields: [loadId], references: [id])
+  mode                     RecommendationMode
+  rank                     Int
+  totalScore               Decimal              @map("total_score") @db.Decimal(6, 2)
+  feasibilityStatus        String               @map("feasibility_status")
+  feasibilityReason        String?              @map("feasibility_reason")
+  effectiveLocationType    EffectiveLocationType @map("effective_location_type")
+  effectiveLat             Decimal              @map("effective_lat") @db.Decimal(10, 7)
+  effectiveLng             Decimal              @map("effective_lng") @db.Decimal(10, 7)
+  availableAt              DateTime             @map("available_at")
+  deadheadMiles            Decimal              @map("deadhead_miles") @db.Decimal(8, 2)
+  deadheadMinutes          Int                  @map("deadhead_minutes")
+  linehaulMinutes          Int                  @map("linehaul_minutes")
+  pickupSlackMinutes       Int                  @map("pickup_slack_minutes")
+  hosDriveRemainingMinutes Int                  @map("hos_drive_remaining_minutes")
+  hosShiftRemainingMinutes Int                  @map("hos_shift_remaining_minutes")
+  scoreBreakdown           Json                 @map("score_breakdown")
+  computedAt               DateTime             @default(now()) @map("computed_at")
+  expiresAt                DateTime             @map("expires_at")
+
+  @@unique([companyId, driverId, mode, rank])
+  @@index([companyId, driverId, mode, loadId])
+  @@map("driver_load_recommendations")
+}
+
+model IngestionEvent {
+  id                String                    @id @default(uuid()) @db.Uuid
+  companyId         String?                   @map("company_id") @db.Uuid
+  company           Company?                  @relation(fields: [companyId], references: [id])
+  companySlug       String?                   @map("company_slug")
+  sourceSystem      String                    @map("source_system")
+  sourceEventId     String?                   @map("source_event_id")
+  eventType         String                    @map("event_type")
+  entityType        String                    @map("entity_type")
+  occurredAt        DateTime?                 @map("occurred_at")
+  dedupKey          String?                   @map("dedup_key")
+  rawPayload        Json                      @map("raw_payload")
+  normalizedPayload Json?                     @map("normalized_payload")
+  processingStatus  IngestionProcessingStatus @default(RECEIVED) @map("processing_status")
+  errorMessage      String?                   @map("error_message")
+  receivedAt        DateTime                  @default(now()) @map("received_at")
+  processedAt       DateTime?                 @map("processed_at")
+
+  @@index([companyId, dedupKey])
+  @@map("ingestion_events")
+}
+
+model LoadNegotiationCase {
+  id                          String             @id @default(uuid()) @db.Uuid
+  companyId                   String             @map("company_id") @db.Uuid
+  company                     Company            @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  loadId                      String             @map("load_id") @db.Uuid
+  load                        Load               @relation(fields: [loadId], references: [id])
+  driverId                    String?            @map("driver_id") @db.Uuid
+  driver                      Driver?            @relation(fields: [driverId], references: [id])
+  dispatcherUserId            String?            @map("dispatcher_user_id") @db.Uuid
+  dispatcher                  User?              @relation(fields: [dispatcherUserId], references: [id])
+
+  caseStatus                  BoardCaseStatus    @default(ACTIVE) @map("case_status")
+  source                      CaseSource         @map("source")
+  priorityScore               Int                @default(0) @map("priority_score")
+  priorityBucket              PriorityBucket     @default(LOW) @map("priority_bucket")
+  priorityReason              String?            @map("priority_reason")
+
+  contactStatus               ContactStatus      @default(NOT_CONTACTED) @map("contact_status")
+  brokerReplyStatus           BrokerReplyStatus  @default(NONE) @map("broker_reply_status")
+  bookingStatus               BookingStatus      @default(NONE) @map("booking_status")
+
+  contactAttemptsCount        Int                @default(0) @map("contact_attempts_count")
+  notes                       String?
+
+  lastContactAt               DateTime?          @map("last_contact_at")
+  lastBrokerReplyAt           DateTime?          @map("last_broker_reply_at")
+  bookedAt                    DateTime?          @map("booked_at")
+
+  recommendedAction           String?            @map("recommended_action")
+  rateDirection               String?            @map("rate_direction")
+  bookingWindowLabel          String?            @map("booking_window_label")
+  rateIncreaseProbability     String?            @map("rate_increase_probability")
+  negotiationMinUsd           Decimal?           @map("negotiation_min_usd") @db.Decimal(10, 2)
+  negotiationMaxUsd           Decimal?           @map("negotiation_max_usd") @db.Decimal(10, 2)
+
+  createdFromMode             RecommendationMode? @map("created_from_mode")
+  createdFromRecommendationId String?            @map("created_from_recommendation_id") @db.Uuid
+
+  createdAt                   DateTime           @default(now()) @map("created_at")
+  updatedAt                   DateTime           @updatedAt @map("updated_at")
+
+  events                      LoadNegotiationEvent[]
+
+  @@unique([companyId, loadId], name: "unique_active_case_per_tenant_load")
+  @@index([companyId, caseStatus])
+  @@index([companyId, priorityScore(sort: Desc)])
+  @@map("load_negotiation_cases")
+}
+
+model LoadNegotiationEvent {
+  id          String              @id @default(uuid()) @db.Uuid
+  companyId   String              @map("company_id") @db.Uuid
+  caseId      String              @map("case_id") @db.Uuid
+  case        LoadNegotiationCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  actorUserId String?             @map("actor_user_id") @db.Uuid
+  eventType   String              @map("event_type")
+  payloadJson Json?               @map("payload_json")
+  createdAt   DateTime            @default(now()) @map("created_at")
+
+  @@index([caseId, createdAt(sort: Desc)])
+  @@map("load_negotiation_events")
+}

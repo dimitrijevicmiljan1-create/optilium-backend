@@ -467,6 +467,8 @@ If your browser-based frontend runs on a different origin (e.g. Vite `http://loc
 ```dotenv
 # Fake Load Board Runtime (Faza 2B)
 FAKE_LOADBOARD_ENABLED=true
+
+Repository actively maintained and under development.
 FAKE_LOADBOARD_INTERVAL_SECONDS=120
 FAKE_LOADBOARD_MIN_LISTINGS=18
 FAKE_LOADBOARD_MAX_LISTINGS=40
